@@ -3695,8 +3695,9 @@ export interface VideoVisibilityWindow {
 }
 
 /**
- * Seek the GSAP timeline to discover when each video's parent scene is visible.
- * Only processes videos with the data-hf-auto-start sentinel (auto-injected timing).
+ * Seek the composition to discover when each auto-start video (data-hf-auto-start) is visible.
+ * Visible means the video's effective opacity (element × ancestors), not its `.scene`'s.
+ * Prefers `window.__hf.seek`: the root's `totalTime` does not reach paused nested scene timelines.
  */
 export async function discoverVideoVisibilityFromTimeline(
   page: Page,
@@ -3736,13 +3737,41 @@ export async function discoverVideoVisibilityFromTimeline(
         }
       };
 
+      const hfSeek = (
+        window as unknown as {
+          __hf?: { seek?: (t: number, o?: { suppressEvents?: boolean }) => void };
+        }
+      ).__hf?.seek;
+      const seekComposition = (t: number) => {
+        if (typeof hfSeek !== "function") return seekTl(t);
+        try {
+          hfSeek(t, { suppressEvents: true });
+        } catch {
+          // expected: a page script's throw at one time must not end the walk
+        }
+      };
+
+      const selfAndAncestors = (el: Element): Element[] => {
+        const chain: Element[] = [];
+        for (let at: Element | null = el; at; at = at.parentElement) chain.push(at);
+        return chain;
+      };
+
+      // Same walk as videoFrameInjector: GSAP often animates a wrapper, not the <video>.
+      const effectiveOpacity = (chain: Element[]): number =>
+        chain.reduce((opacity, el) => {
+          const own = parseFloat(window.getComputedStyle(el).opacity);
+          return opacity * (Number.isNaN(own) ? 1 : own);
+        }, 1);
+
       const BINARY_PRECISION = 1 / 60;
 
       // Seek once per timestep and sample every video — seeking dominates and is
       // independent of which element we read.
       const entries: {
         id: string;
-        sceneEl: Element;
+        /** The video and every element around it. */
+        chain: Element[];
         firstVisible: number | null;
         lastVisible: number | null;
       }[] = [];
@@ -3751,7 +3780,7 @@ export async function discoverVideoVisibilityFromTimeline(
         if (!id) continue;
         entries.push({
           id,
-          sceneEl: videoEl.closest(".scene") || videoEl,
+          chain: selfAndAncestors(videoEl),
           firstVisible: null,
           lastVisible: null,
         });
@@ -3760,10 +3789,9 @@ export async function discoverVideoVisibilityFromTimeline(
 
       const walkFilm = function* () {
         for (let t = 0; t <= duration; t += SAMPLE_STEP) {
-          seekTl(t);
+          seekComposition(t);
           for (const entry of entries) {
-            const opacity = parseFloat(window.getComputedStyle(entry.sceneEl).opacity);
-            if (opacity > 0) {
+            if (effectiveOpacity(entry.chain) > 0) {
               if (entry.firstVisible === null) entry.firstVisible = t;
               entry.lastVisible = t;
             }
@@ -3773,7 +3801,7 @@ export async function discoverVideoVisibilityFromTimeline(
 
         // Per-video boundary refinement (cheap: O(log(step)) seeks each).
         for (const entry of entries) {
-          const { id, sceneEl, firstVisible, lastVisible } = entry;
+          const { id, chain, firstVisible, lastVisible } = entry;
           if (firstVisible === null || lastVisible === null) continue;
 
           // Binary search left boundary
@@ -3781,9 +3809,8 @@ export async function discoverVideoVisibilityFromTimeline(
           let hi = firstVisible;
           while (hi - lo > BINARY_PRECISION) {
             const mid = (lo + hi) / 2;
-            seekTl(mid);
-            const opacity = parseFloat(window.getComputedStyle(sceneEl).opacity);
-            if (opacity > 0) hi = mid;
+            seekComposition(mid);
+            if (effectiveOpacity(chain) > 0) hi = mid;
             else lo = mid;
           }
           const exactStart = hi;
@@ -3793,9 +3820,8 @@ export async function discoverVideoVisibilityFromTimeline(
           hi = Math.min(duration, lastVisible + SAMPLE_STEP);
           while (hi - lo > BINARY_PRECISION) {
             const mid = (lo + hi) / 2;
-            seekTl(mid);
-            const opacity = parseFloat(window.getComputedStyle(sceneEl).opacity);
-            if (opacity > 0) lo = mid;
+            seekComposition(mid);
+            if (effectiveOpacity(chain) > 0) lo = mid;
             else hi = mid;
           }
           const exactEnd = lo;
@@ -3807,14 +3833,16 @@ export async function discoverVideoVisibilityFromTimeline(
           });
           yield;
         }
-        seekTl(0);
+        seekComposition(0);
       };
 
-      // A scene's CSS fade stands still during a call but would run on between two, and with it the
+      // A CSS fade on the video or around it stands still during a call but would run on between two, and with it the
       // opacity the walk reads. Setting its time makes the pause count from here, not the next frame.
       const held = new Set<Animation>();
       const holdFades = () => {
-        for (const fade of entries.flatMap(({ sceneEl }) => sceneEl.getAnimations())) {
+        for (const fade of entries.flatMap(({ chain }) =>
+          chain.flatMap((el) => el.getAnimations()),
+        )) {
           if (fade.playState !== "running") continue;
           const at = fade.currentTime;
           fade.pause();
