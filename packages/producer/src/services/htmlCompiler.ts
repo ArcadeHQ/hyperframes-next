@@ -3836,8 +3836,9 @@ export async function discoverVideoVisibilityFromTimeline(
         seekComposition(0);
       };
 
-      // A CSS fade on the video or around it stands still during a call but would run on between two, and with it the
-      // opacity the walk reads. Setting its time makes the pause count from here, not the next frame.
+      // A CSS fade on the video or around it stands still during a call but would run on between two,
+      // and with it the opacity the walk reads. Setting its time makes the pause count from here,
+      // not the next frame.
       const held = new Set<Animation>();
       const holdFades = () => {
         for (const fade of entries.flatMap(({ chain }) =>
