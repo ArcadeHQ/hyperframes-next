@@ -29,6 +29,7 @@
     },
     {
       "branch": "patch/vp9-alpha-probe",
+      "issue": "https://github.com/heygen-com/hyperframes/issues/9603",
       "keepLocal": true
     },
     {
@@ -42,6 +43,7 @@
     },
     {
       "branch": "patch/volume-probe-setter-scan",
+      "issue": "https://github.com/heygen-com/hyperframes/issues/9602",
       "pr": 15
     },
     {
