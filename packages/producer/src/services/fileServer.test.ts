@@ -1140,6 +1140,37 @@ describe("HF_EARLY_STUB + HF_BRIDGE_SCRIPT integration", () => {
     expect(child.__hfReal).toBeInstanceOf(FakeTimeline);
     expect(child.__hfReal.parent).toBe(parent.__hfReal);
   });
+
+  it("reads and writes the GSAP timeline's own data properties", () => {
+    class FakeTimeline {
+      labels: Record<string, number> = {};
+      data: unknown = undefined;
+      _dur = 2;
+      constructor(readonly vars: Record<string, unknown>) {}
+      fromTo(_target: unknown, _from: unknown, _to: unknown, label: string) {
+        this.labels[label] = this._dur;
+        return this;
+      }
+    }
+    const gsap = { timeline: (vars: Record<string, unknown>) => new FakeTimeline(vars) };
+    const win: Record<string, unknown> = {
+      __HF_VIRTUAL_TIME__: { originalRequestAnimationFrame: () => 0, originalSetTimeout: () => {} },
+    };
+    new Function("window", HF_EARLY_STUB)(win);
+    win.gsap = gsap;
+    const vars: Record<string, unknown> = { paused: true };
+    const timeline = gsap.timeline(vars) as FakeTimeline & { __hfReal: FakeTimeline };
+
+    const chained = timeline.fromTo("#dot", {}, {}, "outro");
+    expect(chained.vars).toBe(vars);
+    chained.vars.startAt = { x: 1 };
+    chained.data = "scene";
+    expect(timeline.__hfReal.vars).toEqual({ paused: true, startAt: { x: 1 } });
+    expect(timeline.__hfReal.data).toBe("scene");
+    expect(timeline.labels).toBe(timeline.__hfReal.labels);
+    expect(timeline.labels).toEqual({ outro: 2 });
+    expect("_dur" in timeline).toBe(false);
+  });
 });
 
 describe("createFileServer colour-tagged PNGs", () => {

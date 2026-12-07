@@ -310,7 +310,9 @@ const BATCHED_METHODS = new Set(["to", "from", "fromTo", "set", "add"]);
  * Walk the real timeline's prototype chain and generate forwarding stubs on
  * `proxy` for every public method not already present. Each stub flushes
  * pending operations, calls the real method, and returns `proxy` when the
- * real method returns `this` (for chaining). Private GSAP internals (keys
+ * real method returns `this` (for chaining). The timeline's own data
+ * properties (`vars`, `labels`, `data`, `parent`) become accessors that flush,
+ * then read or write the real timeline. Private GSAP internals (keys
  * starting with `_`) and `then` are skipped — `then` makes GSAP timelines
  * thenable, which would cause `Promise.resolve(proxy)` / `await proxy` to
  * hang for paused timelines.
@@ -324,7 +326,23 @@ function forwardRemainingMethods(proxy: TimelineProxy, real: GsapTimeline): void
         continue;
       if (key.charAt(0) === "_") continue;
       const desc = Object.getOwnPropertyDescriptor(obj, key);
-      if (!desc || typeof desc.value !== "function") continue;
+      if (!desc) continue;
+      if (typeof desc.value !== "function") {
+        if (obj !== real) continue;
+        Object.defineProperty(proxy, key, {
+          configurable: true,
+          enumerable: true,
+          get: () => {
+            flushPendingOperations();
+            return real[key];
+          },
+          set: (value: unknown) => {
+            flushPendingOperations();
+            real[key] = value;
+          },
+        });
+        continue;
+      }
       const fn = desc.value as (...a: unknown[]) => unknown;
       (proxy as Record<string, unknown>)[key] = function (
         this: unknown,
