@@ -29,8 +29,7 @@
     },
     {
       "branch": "patch/vp9-alpha-probe",
-      "issue": "https://github.com/heygen-com/hyperframes/issues/9603",
-      "keepLocal": true
+      "issue": "https://github.com/heygen-com/hyperframes/issues/9603"
     },
     {
       "branch": "patch/preview-motion-blur-filter-copies",
