@@ -43,6 +43,10 @@
     {
       "branch": "patch/volume-probe-setter-scan",
       "pr": 15
+    },
+    {
+      "branch": "patch/timeline-data-properties",
+      "pr": 16
     }
   ]
 }
