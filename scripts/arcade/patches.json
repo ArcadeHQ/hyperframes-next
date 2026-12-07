@@ -47,6 +47,7 @@
     },
     {
       "branch": "patch/timeline-data-properties",
+      "issue": "https://github.com/heygen-com/hyperframes/issues/9607",
       "pr": 16
     }
   ]
