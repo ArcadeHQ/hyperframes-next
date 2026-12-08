@@ -3886,25 +3886,30 @@ describe("initSandboxRuntimeModular", () => {
     // Runs a scene through the first render seek's settle, then renders every frame. Each
     // target logs the values GSAP reads when a tween starts, labelled by the root frame being
     // settled. With `everyFrame`, a registered timeline that cannot list its tweens makes the
-    // settle visit every frame, which is the reference the sparse settle must match.
-    const settle = (
-      build: (scene: gsap.core.Timeline, target: (name: string) => { x: number }) => void,
-      everyFrame: boolean,
-    ) => {
+    // settle visit every frame, which is the reference the sparse settle must match. A target
+    // is on the page (an element, to the settle) unless built with `onPage` false.
+    type Build = (
+      scene: gsap.core.Timeline,
+      target: (name: string, onPage?: boolean) => { x: number },
+    ) => void;
+    const settle = (build: Build, everyFrame: boolean, firstSeek = 0) => {
       document.body.innerHTML = "";
       const reads: string[] = [];
+      const writes: Record<string, number> = {};
       let frame = 0;
       const targets: Array<{ x: number }> = [];
-      const target = (name: string) => {
-        const proxy = new Proxy(
-          { x: 0 },
-          {
-            get: (t, p) => {
-              if (p === "x") reads.push(`${name}@${frame}=${t.x.toFixed(4)}`);
-              return t[p as "x"];
-            },
+      const target = (name: string, onPage = true) => {
+        const base = { x: 0 };
+        const proxy = new Proxy(onPage ? Object.assign(document.createComment(name), base) : base, {
+          get: (t, p) => {
+            if (p === "x") reads.push(`${name}@${frame}=${t.x.toFixed(4)}`);
+            return t[p as "x"];
           },
-        );
+          set: (t, p, value) => {
+            if (p === "x") writes[name] = (writes[name] ?? 0) + 1;
+            return Reflect.set(t, p, value);
+          },
+        });
         targets.push(proxy);
         return proxy;
       };
@@ -3950,19 +3955,20 @@ describe("initSandboxRuntimeModular", () => {
         window.__timelines.opaque = opaque;
       }
       initSandboxRuntimeModular();
-      window.__player?.renderSeek(0, { suppressEvents: true });
+      const state = () => targets.map((o) => o.x.toFixed(4)).join(",");
+      window.__player?.renderSeek(firstSeek, { suppressEvents: true });
       const settleReads = [...reads].sort();
+      const settleWrites = { ...writes };
+      const firstState = state();
       const states: string[] = [];
       for (let f = 0; f <= 90; f++) {
         window.__player?.renderSeek(f / 30, { suppressEvents: true });
-        states.push(targets.map((o) => o.x.toFixed(4)).join(","));
+        states.push(state());
       }
-      return { settleReads, states };
+      return { settleReads, settleWrites, firstState, states };
     };
 
-    const expectSameAsEveryFrame = (
-      build: (scene: gsap.core.Timeline, target: (name: string) => { x: number }) => void,
-    ) => {
+    const expectSameAsEveryFrame = (build: Build) => {
       const reference = settle(build, true);
       const settled = settle(build, false);
       expect(settled.settleReads.length).toBeGreaterThan(0);
@@ -4018,6 +4024,31 @@ describe("initSandboxRuntimeModular", () => {
         scene.to([a, ...dots], { x: 100, duration: 2.5 }, 0);
         scene.to(dots, { x: 0, duration: 0.1, stagger: 0.25 }, 1);
       });
+    });
+
+    it("leaves off-page tweens out of the settle and renders them as if it had run them", () => {
+      // A canvas clock: the later tween reads its start value on its own frame, mid-way
+      // through the earlier one. A render page's fps makes a jump replay that frame.
+      window.__HF_EXPORT_RENDER_SEEK_CONFIG = { fps: 30, fpsSource: "render-options" };
+      const build =
+        (onPage: boolean): Build =>
+        (scene, target) => {
+          const a = target("a");
+          const clock = target("clock", onPage);
+          scene.fromTo(a, { x: 10 }, { x: 0, duration: 0.5 }, 1);
+          scene.to(clock, { x: 2, duration: 2, ease: "none" }, 0);
+          scene.to(clock, { x: 4, duration: 0.6, ease: "none" }, 1.2);
+        };
+      for (const firstSeek of [0, 1.7]) {
+        const settled = settle(build(true), false, firstSeek);
+        const held = settle(build(false), false, firstSeek);
+        expect(settled.settleWrites.clock).toBeGreaterThan(10);
+        expect(held.settleWrites.clock ?? 0).toBeLessThan(settled.settleWrites.clock ?? 0);
+        // Only the render seek to 0 writes it: a seek, then a redraw of a never-rendered timeline.
+        if (firstSeek === 0) expect(held.settleWrites.clock ?? 0).toBeLessThanOrEqual(2);
+        expect(held.firstState).toEqual(settled.firstState);
+        expect(held.states).toEqual(settled.states);
+      }
     });
   });
 
