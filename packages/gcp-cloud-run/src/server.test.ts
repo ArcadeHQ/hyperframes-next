@@ -27,11 +27,19 @@ import {
   type PlanV2ArtifactPublisher,
   type PlanV2Manifest,
   publishPlanV2FromExecutionPlan,
+  type RenderChunkOptions,
 } from "@hyperframes/producer/distributed";
+import { computeWorkerSizing } from "@hyperframes/engine";
 import { recomputePlanHashFromPlanDir } from "../../producer/src/services/render/stages/freezePlan.js";
 import { asStorage, FakeGcs } from "./__fixtures__/fakeGcs.js";
 import type { CloudRunEvent, PlanEvent, RenderChunkEvent } from "./events.js";
-import { createApp, dispatch, type HandlerDeps, unwrapEvent } from "./server.js";
+import {
+  cloudRunMaxCaptureWorkers,
+  createApp,
+  dispatch,
+  type HandlerDeps,
+  unwrapEvent,
+} from "./server.js";
 import { tarDirectory } from "./gcsTransport.js";
 
 const tmpDirs: string[] = [];
@@ -896,5 +904,61 @@ describe("createApp HTTP mapping", () => {
     const app = createApp(depsWith(new FakeGcs()));
     const res = await app.request("/healthz");
     expect(res.status).toBe(200);
+  });
+});
+
+describe("chunk capture browsers", () => {
+  const chunkPlanBody = {
+    Action: "plan",
+    ProjectGcsUri: "gs://b/project.tar.gz",
+    PlanOutputGcsPrefix: "gs://b/renders/chunk-options/",
+    Config: { fps: 30, width: 640, height: 360, format: "mp4" },
+  } as const;
+
+  it("passes renderChunk the instance's browser cap and asks for interleaved capture", async () => {
+    const gcs = new FakeGcs();
+    await seedProjectTar(gcs, chunkPlanBody.ProjectGcsUri);
+    const root = mkTmp("hf-chunk-options-");
+    let received: RenderChunkOptions | undefined;
+    const deps = depsWith(gcs, {
+      planV2WithPublisher: async (_projectDir, _config, publisher) => {
+        const v1Dir = join(root, "v1");
+        makeMinimalV1PlanDir(v1Dir, false);
+        return publishPlanV2FromExecutionPlan(v1Dir, publisher);
+      },
+      renderChunk: async (_planDir, _chunkIndex, outputBase, options) => {
+        received = options;
+        writeFileSync(outputBase, "chunk");
+        return chunkResultFor(outputBase);
+      },
+    });
+    const planned = await dispatch(chunkPlanBody, deps);
+    if (!("PlanProtocol" in planned) || planned.PlanProtocol !== "v2") {
+      throw new Error("expected v2 plan result");
+    }
+    await dispatch(
+      {
+        Action: "renderChunk",
+        PlanV2ManifestGcsUri: planned.PlanV2ManifestGcsUri,
+        PlanV2ArtifactGcsPrefix: planned.PlanV2ArtifactGcsPrefix,
+        PlanHash: planned.PlanHash,
+        ChunkIndex: 0,
+        ChunkOutputGcsPrefix: "gs://b/renders/chunk-options/",
+        Format: "mp4",
+      },
+      deps,
+    );
+    expect(received).toEqual({
+      maxCaptureWorkers: cloudRunMaxCaptureWorkers(),
+      interleaveCapture: true,
+    });
+  });
+
+  it("caps browsers at the engine's CPU and memory bounds, not its frame-count rule", () => {
+    const sizing = computeWorkerSizing(Number.MAX_SAFE_INTEGER);
+    expect(cloudRunMaxCaptureWorkers()).toBe(
+      Math.min(sizing.cpuBasedWorkers, sizing.memoryBasedWorkers),
+    );
+    expect(computeWorkerSizing(40).workers).toBe(1);
   });
 });
