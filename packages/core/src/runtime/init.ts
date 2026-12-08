@@ -318,6 +318,7 @@ import {
 } from "./runtimeData";
 import {
   isAudioElement,
+  isDomNode,
   isElementNode,
   isHtmlElement,
   isImageElement,
@@ -6896,6 +6897,10 @@ export function initSandboxRuntimeModular(): void {
     sceneClocks = new WeakMap();
     sceneClocksRevision = revision;
     const seek = { suppressEvents: true, pastClipEnd: true };
+    const releaseOffPageTweens = holdOffPageTweens([
+      tl,
+      ...sceneTimelines().map(([, timeline]) => timeline),
+    ]);
     // Every settle seek is a first render, so tweens read the authored style, not a hidden clip's.
     const hideClipsAgain = showHiddenClips();
     const restoreMoves = suspendPositionEdits(
@@ -6915,8 +6920,42 @@ export function initSandboxRuntimeModular(): void {
     } finally {
       restoreMoves();
       hideClipsAgain();
+      releaseOffPageTweens();
     }
   }
+
+  // The settle pass is for what page elements show. A tween whose targets are all
+  // off the page (a canvas clock, a Three.js camera) sits it out: its setter can
+  // draw a whole WebGL frame, once per settle seek. Its timeline skips it while
+  // its `render` does nothing; the render seek after the pass renders it.
+  function holdOffPageTweens(timelines: RuntimeTimelineLike[]): () => void {
+    const held: object[] = [];
+    try {
+      for (const timeline of timelines) {
+        for (const tween of timeline.getChildren?.(true, true, false) ?? []) {
+          const targets = tween.targets?.() ?? [];
+          if (targets.length === 0 || targets.some(isPageTarget) || Object.hasOwn(tween, "render"))
+            continue;
+          Object.defineProperty(tween, "render", {
+            configurable: true,
+            value: function (this: unknown) {
+              return this;
+            },
+          });
+          held.push(tween);
+        }
+      }
+    } catch (err) {
+      swallow("runtime.init.transport.settle", err);
+    }
+    return () => {
+      for (const tween of held) delete (tween as { render?: unknown }).render;
+    };
+  }
+
+  const isPageTarget = (target: unknown) =>
+    isDomNode(target) ||
+    typeof (target as Partial<CSSStyleDeclaration> | null)?.setProperty === "function";
 
   // Times are compared with this slack: GSAP starts a child a hair before its
   // exact start, and summed start times carry float error of the same order.
