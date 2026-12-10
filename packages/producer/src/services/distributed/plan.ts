@@ -1038,9 +1038,6 @@ export function chunksBlendShaderTransitions(
   compiled: Pick<CompiledComposition, "hasShaderTransitions">,
   format: DistributedRenderConfig["format"],
 ): boolean {
-  // The layered blend drops alpha, so an alpha film keeps the plain chunk path and its transitions
-  // cut; it joins this rule once the blend carries alpha.
-  if (outputNeedsAlpha(format)) return false;
   return shouldUseLayeredComposite({
     hasHdrContent: false,
     hasShaderTransitions: compiled.hasShaderTransitions,
@@ -1473,6 +1470,8 @@ async function compilePlanComposition(
         workDir,
         cfg,
         log,
+        compositionVideos: composition.videos,
+        html: probeResult.compiled.html,
         options: { width, height, fps: job.config.fps, variables: job.config.variables },
         ...(blendsShaderTransitions && { alsoRead: readTransitionFrames }),
       }),
