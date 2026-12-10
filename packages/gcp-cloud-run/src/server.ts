@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { Storage } from "@google-cloud/storage";
 import { Hono } from "hono";
+import { computeWorkerSizing } from "@hyperframes/engine";
 import {
   assemble,
   assertChunkCount,
@@ -369,6 +370,12 @@ async function handlePlan(event: PlanEvent, deps?: HandlerDeps): Promise<PlanRes
 
 // ── RenderChunk ─────────────────────────────────────────────────────────────
 
+/** The engine's CPU and memory bounds on this instance's capture browsers, without its frame-count rule. */
+export function cloudRunMaxCaptureWorkers(): number {
+  const sizing = computeWorkerSizing(Number.MAX_SAFE_INTEGER);
+  return Math.min(sizing.cpuBasedWorkers, sizing.memoryBasedWorkers);
+}
+
 // fallow-ignore-next-line complexity
 async function handleRenderChunk(
   event: RenderChunkEvent,
@@ -393,7 +400,10 @@ async function handleRenderChunk(
         ? `chunk-${pad(event.ChunkIndex)}`
         : `chunk-${pad(event.ChunkIndex)}${formatExtension(event.Format)}`,
     );
-    const result = await primitive(planDir, event.ChunkIndex, chunkOutputBase);
+    const result = await primitive(planDir, event.ChunkIndex, chunkOutputBase, {
+      maxCaptureWorkers: cloudRunMaxCaptureWorkers(),
+      interleaveCapture: true,
+    });
     const captureMode = receiptCaptureMode(result.captureMode);
     const source = await chunkUploadSource(result);
     const { attempt, uri: chunkUri } = await uploadUnderNewChunkKey(

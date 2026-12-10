@@ -48,6 +48,8 @@ resulting bucket, service URL, and workflow name in `~/.hyperframes/`.
 
 The default region is `us-central1`. Machine and scaling controls include
 `--region`, `--cpu`, `--memory`, `--max-instances`, and `--timeout`.
+`--cpu` and `--memory` also bound how many capture browsers a chunk runs: one
+per 20 frames, up to the vCPUs minus two and one per 3 GiB of memory.
 
 ## Render
 
