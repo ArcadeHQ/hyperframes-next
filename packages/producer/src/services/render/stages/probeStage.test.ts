@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it, mock, spyOn } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RateSpec } from "@hyperframes/core";
+import { MEDIA_RENDER_ID_ATTR, type RateSpec } from "@hyperframes/core";
 import { parseAudioElements, videoAudioId } from "../../../../../engine/src/services/audioMixer.js";
 import {
   parseVideoElements,
@@ -42,6 +42,7 @@ let browserMediaError: Error | null = null;
 let pageEvaluateHandler: ((fn: unknown, ...args: unknown[]) => Promise<unknown>) | null = null;
 // Media sizes the mocked FFmpeg probe reports, by resolved path; any other path fails to probe.
 const mediaSizes = new Map<string, { width: number; height: number }>();
+let visibilityWindows: { videoId: string; visibleStart: number; visibleEnd: number }[] = [];
 
 type MockSession = {
   id: number;
@@ -102,6 +103,7 @@ function resetRetryMocks() {
   browserMediaResults = [];
   pageEvaluateHandler = null;
   mediaSizes.clear();
+  visibilityWindows = [];
 }
 
 mock.module("../../assetMediaType.js", () => ({
@@ -231,7 +233,7 @@ mock.module("../../htmlCompiler.js", () => ({
     return browserMediaResults;
   },
   discoverAudioVolumeAutomationFromTimeline: async () => [],
-  discoverVideoVisibilityFromTimeline: async () => [],
+  discoverVideoVisibilityFromTimeline: async () => visibilityWindows,
   recompileWithResolutions: async (c: unknown) => c,
   resolveCompositionDurations: async () => [],
 }));
@@ -1278,6 +1280,47 @@ describe("runProbeStage — forceScreenshot threading", () => {
     ]);
   });
 
+  const nestedEmptySrcHtml =
+    `<div data-composition-file="hook.html" data-composition-id="hook" data-start="0" data-duration="2"></div>` +
+    `<div data-composition-file="body.html" data-composition-id="body" data-start="hook" data-duration="2">` +
+    `<video ${MEDIA_RENDER_ID_ATTR}="demo" id="demo" data-start="0" data-media-start="2"></video>` +
+    `</div>`;
+
+  const discoveredNestedVideo = {
+    id: "demo",
+    tagName: "video" as const,
+    src: "runtime.mp4",
+    start: 0,
+    end: 0,
+    duration: 0,
+    mediaStart: 2,
+    loop: false,
+    hasAudio: false,
+    volume: 1,
+    muted: true,
+  };
+
+  it("maps a discovered nested video onto the host window", async () => {
+    resetRetryMocks();
+    browserMediaResults = [discoveredNestedVideo];
+    const { runProbeStage } = await import("./probeStage.js");
+    const input = makeProbeInput({});
+    input.compiled.html = nestedEmptySrcHtml;
+
+    await runProbeStage(input);
+
+    expect(input.composition.videos).toEqual([
+      expect.objectContaining({
+        id: "demo",
+        src: "runtime.mp4",
+        start: 2,
+        // Unknown end closes with the 2s host slot.
+        end: 4,
+        mediaStart: 2,
+      }),
+    ]);
+  });
+
   it("passes cancellation through and closes probe-owned resources when preflight rejects", async () => {
     resetRetryMocks();
     mediaPreflightError = new Error("ASSET_MEDIA_TYPE_MISMATCH");
@@ -1864,6 +1907,31 @@ describe("runProbeStage — transient browser error retry (#1687)", () => {
     expect(initializeSessionCallCount).toBe(input.expectedAttempts);
     expect(closeCaptureSessionCallCount).toBe(input.expectedAttempts);
   }
+
+  it("gives a second attempt and a reopened probe the render's record of a passed setup", async () => {
+    const onSetupPassed = () => {};
+    const { runProbeStage } = await import("./probeStage.js");
+    const opened = async (arrange: () => void) => {
+      resetRetryMocks();
+      capturedOptions.length = 0;
+      arrange();
+      await runProbeStage({ ...makeProbeInput({}), onSetupPassed });
+      return capturedOptions.map(
+        (options) => (options as { onSetupPassed?: unknown }).onSetupPassed,
+      );
+    };
+    expect(
+      await opened(() => {
+        initializeSessionError = new Error("Target closed");
+        initializeSessionFailUntilAttempt = 1;
+      }),
+    ).toEqual([onSetupPassed, onSetupPassed]);
+    expect(
+      await opened(() => {
+        probeBeginFrameAlive = false;
+      }),
+    ).toEqual([onSetupPassed, onSetupPassed]);
+  });
 
   it("uses the replacement session after a BeginFrame liveness fallback", async () => {
     resetRetryMocks();
