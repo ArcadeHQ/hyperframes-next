@@ -8,14 +8,6 @@
       "keepLocal": true
     },
     {
-      "branch": "patch/probe-seek-swallow",
-      "keepLocal": true
-    },
-    {
-      "branch": "patch/jump-seek-css-settle",
-      "keepLocal": true
-    },
-    {
       "branch": "patch/discover-host-window",
       "keepLocal": true
     },
@@ -25,10 +17,6 @@
     },
     {
       "branch": "patch/render-settle-pass",
-      "keepLocal": true
-    },
-    {
-      "branch": "patch/preview-motion-blur-filter-copies",
       "keepLocal": true
     }
   ]
