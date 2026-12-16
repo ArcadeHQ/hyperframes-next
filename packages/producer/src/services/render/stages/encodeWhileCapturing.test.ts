@@ -106,6 +106,40 @@ async function until(condition: () => boolean) {
 }
 
 describe("encodeWhileCapturing", () => {
+  it("transforms frames in presentation order before encoding without changing the capture", async () => {
+    const { root, framesDir, landed, merge } = captureToWorkerDirs();
+    const substitute = readFileSync(landed.at(-1)!.path);
+    const seen: number[] = [];
+    const input = makeInput(root, framesDir, "changed.mp4");
+    input.frameTransform = {
+      startFrame: 73,
+      transform: async ({ data, frame }) => {
+        seen.push(frame);
+        return frame === 73 ? substitute : data;
+      },
+    };
+    const overlap = encodeWhileCapturing(input, FRAMES);
+    landed.toReversed().forEach(overlap.onFrameLanded);
+    merge();
+    await overlap.finish();
+    expect(seen).toEqual(landed.map(({ index }) => 73 + index));
+    await runEncodeStage(makeInput(root, framesDir, "original.mp4"));
+    expect(sha(input.videoOnlyPath)).not.toBe(sha(join(root, "original.mp4")));
+  });
+
+  it("does not fall back to untransformed frames on a failed transform", async () => {
+    const { root, framesDir, merge } = captureToWorkerDirs();
+    merge();
+    const input = makeInput(root, framesDir, "failed.mp4");
+    input.frameTransform = {
+      startFrame: 0,
+      transform: async () => {
+        throw new Error("transform failed");
+      },
+    };
+    await expect(encodeWhileCapturing(input, FRAMES).finish()).rejects.toThrow("transform failed");
+  });
+
   it("runs only when the capture workers leave a core free for the encoder", () => {
     const input = makeInput("/r", "/r/frames", "v.mp4");
     expect(canEncodeWhileCapturing(input, 4, 8)).toBe(true);

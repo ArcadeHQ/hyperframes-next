@@ -1262,9 +1262,15 @@ describe("renderChunk() — frameRange", () => {
       const first = await renderChunk(planEnc, 0, out("part-0a"), {
         frameRange: { startFrame: 0, endFrame: 4 },
       });
+      const seen: number[] = [];
       const second = await renderChunk(planEnc, 0, out("part-0b"), {
         frameRange: { startFrame: 4, endFrame: 9 },
+        transformFrame: async ({ data, frame }) => {
+          seen.push(frame);
+          return data;
+        },
       });
+      expect(seen).toEqual(format === "mp4" ? [4, 5, 6, 7, 8] : []);
       expect([first.framesEncoded, second.framesEncoded]).toEqual([4, 5]);
       // Each part starts on its own keyframe, as a chunk does.
       for (const part of [first, second]) {
