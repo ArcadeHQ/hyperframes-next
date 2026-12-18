@@ -33,6 +33,8 @@ export const CANVAS_DIMENSIONS = {
   "landscape-480p": { width: 854, height: 480 },
   "portrait-480p": { width: 480, height: 854 },
   "square-480p": { width: 480, height: 480 },
+  // 4:5 at 4K: the short side matches portrait-4k's (2160).
+  "portrait-4x5-4k": { width: 2160, height: 2700 },
 } as const;
 
 // Single source of truth: derive the type from the table so adding a preset

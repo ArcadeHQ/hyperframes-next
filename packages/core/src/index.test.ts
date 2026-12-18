@@ -34,6 +34,7 @@ describe("@hyperframes/core public API exports", () => {
         "landscape-480p",
         "portrait-480p",
         "square-480p",
+        "portrait-4x5-4k",
       ]);
     });
 
