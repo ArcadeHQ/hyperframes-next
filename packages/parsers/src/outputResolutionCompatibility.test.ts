@@ -58,6 +58,22 @@ describe("checkOutputResolutionCompatibility", () => {
       expect(result.message).toContain("--resolution portrait-4k");
     });
 
+    it("renders a 4:5 composition at the 4:5 4K preset, and suggests it for another 4K preset", () => {
+      expect(
+        checkOutputResolutionCompatibility({
+          compositionWidth: 1080,
+          compositionHeight: 1350,
+          outputResolution: "portrait-4x5-4k",
+        }),
+      ).toEqual({ ok: true });
+      const result = checkOutputResolutionCompatibility({
+        compositionWidth: 1080,
+        compositionHeight: 1350,
+        outputResolution: "portrait-4k",
+      });
+      expect(result.suggestedResolution).toBe("portrait-4x5-4k");
+    });
+
     it("flags a portrait preset against a landscape composition and suggests landscape", () => {
       const result = checkOutputResolutionCompatibility({
         compositionWidth: 1920,

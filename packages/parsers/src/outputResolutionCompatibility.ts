@@ -77,9 +77,9 @@ export function suggestMatchingPreset(
   return aspectMatches.find((preset) => tierOf(preset) === tierOf(chosen));
 }
 
-/** `landscape-4k` → `-4k`, `portrait` → `` (1080p). */
+/** `landscape-4k` → `-4k`, `portrait-4x5-4k` → `-4k`, `portrait` → `` (1080p). */
 const tierOf = (preset: CanvasResolution) =>
-  preset.includes("-") ? preset.slice(preset.indexOf("-")) : "";
+  preset.includes("-") ? preset.slice(preset.lastIndexOf("-")) : "";
 
 /** Integer-safe aspect compare. A smaller preset may be under a pixel off on its long side (854×480 at 16:9). */
 function fitsAspect(
