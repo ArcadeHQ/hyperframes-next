@@ -58,7 +58,7 @@ import {
   type LandedFrame,
   type VideoEncoderSettings,
 } from "@hyperframes/engine";
-import { spawnCaptureEncoder } from "./captureEncoder.js";
+import { spawnCaptureEncoder, type FrameTransform } from "./captureEncoder.js";
 import {
   clearGifFramesBeforeNext,
   gifClearsAfterLeavingFrameInPlace,
@@ -77,6 +77,7 @@ import { encoderFailureError } from "../encoderInterruption.js";
 import { frameFileExtension } from "@hyperframes/engine";
 
 export interface EncodeStageInput {
+  frameTransform?: FrameTransform;
   job: RenderJob;
   log: ProducerLogger;
   /** Output path: a directory for png-sequence, a file for everything else. */
@@ -351,7 +352,7 @@ async function readLandedFrame(workerPath: string | undefined, mergedPath: strin
 
 /**
  * Feeds frames 0, 1, 2… to the encoder as each lands; capture never waits on it.
- * On failure `finish` re-runs `runEncodeStage` on the same frames.
+ * On failure, only untransformed captures can retry directly from disk.
  */
 export function encodeWhileCapturing(
   input: VideoEncodeInput,
@@ -381,6 +382,7 @@ export function encodeWhileCapturing(
     },
     signal,
     engineCfg,
+    input.frameTransform,
   );
   const fed: Promise<unknown> = (async () => {
     const stream = await encoder;
@@ -426,6 +428,8 @@ export function encodeWhileCapturing(
         encoded();
         return { encodeMs: Date.now() - start, videoEncoder: result.encoder };
       }
+      // The directory encoder reads the originals. Retry the chunk instead of bypassing the transform.
+      if (input.frameTransform) throw failure ?? new Error(result?.error ?? "Frame encode failed");
       input.log.warn(
         "[Render] Encoding while capturing failed; encoding the frames after capture",
         {

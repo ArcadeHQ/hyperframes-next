@@ -35,6 +35,7 @@ import {
   uploadUnderNewChunkKey,
   type ChunkRenderer,
   type ChunkResult,
+  type RenderChunkOptions,
   listPlanV2ArtifactsForTarget,
   materializePlanV2Target,
   isPlanAudioArtifactPath,
@@ -83,12 +84,12 @@ function getStorage(): Storage {
 }
 
 /**
- * Optional injection points used by the handler's unit tests. Production
- * callers leave these unset; the real OSS primitives are used. Tests inject
+ * Hosts can supply storage and a final-frame transform. Tests inject
  * `storage` and `primitives` directly rather than mutating module state.
  */
 export interface HandlerDeps {
   storage?: Storage;
+  transformFrame?: RenderChunkOptions["transformFrame"];
   primitives?: {
     planV2WithPublisher?: typeof planV2WithPublisher;
     renderChunk: ChunkRenderer;
@@ -393,7 +394,9 @@ async function handleRenderChunk(
         ? `chunk-${pad(event.ChunkIndex)}`
         : `chunk-${pad(event.ChunkIndex)}${formatExtension(event.Format)}`,
     );
-    const result = await primitive(planDir, event.ChunkIndex, chunkOutputBase);
+    const result = await primitive(planDir, event.ChunkIndex, chunkOutputBase, {
+      transformFrame: deps?.transformFrame,
+    });
     const captureMode = receiptCaptureMode(result.captureMode);
     const source = await chunkUploadSource(result);
     const { attempt, uri: chunkUri } = await uploadUnderNewChunkKey(

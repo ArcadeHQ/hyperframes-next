@@ -238,6 +238,8 @@ export interface ChunkFrameRange {
 }
 
 export interface RenderChunkOptions {
+  /** MP4 only. Return the same format and dimensions, deterministically, for each absolute frame. */
+  transformFrame?: NonNullable<EncodeStageInput["frameTransform"]>["transform"];
   /**
    * Render only these frames of the chunk, e.g. to retry a slow chunk as
    * parts rendered in parallel. Must be a non-empty range inside the chunk's
@@ -1135,6 +1137,10 @@ export async function renderChunk(
       }
 
       const encodeInput: EncodeStageInput = {
+        frameTransform:
+          plan.dimensions.format === "mp4" && options?.transformFrame
+            ? { startFrame: range.startFrame, transform: options.transformFrame }
+            : undefined,
         job,
         log,
         outputPath: videoOnlyPath,
@@ -1397,7 +1403,13 @@ export async function renderChunk(
       const overlapped = overlap.current;
       overlap.current = null;
       // The layered capture encoded the chunk as it went.
-      if (!blends) await (overlapped ? overlapped.finish() : runEncodeStage(encodeInput));
+      if (!blends) {
+        // Even after capture, transformed frames must pass through the pipe, not FFmpeg's file glob.
+        const stream =
+          overlapped ??
+          (encodeInput.frameTransform ? encodeWhileCapturing(encodeInput, framesInChunk) : null);
+        await (stream ? stream.finish() : runEncodeStage(encodeInput));
+      }
       if (encoder.chunksCarryAudio) {
         const audioScratchPath = `${outputChunkPath}.audio.m4a`;
         // A sub-range muxes the packets it owns as if it were a chunk of its own.

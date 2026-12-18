@@ -52,7 +52,7 @@ import {
   initializeSession,
   sessionFailure,
 } from "@hyperframes/engine";
-import { spawnCaptureEncoder } from "./captureEncoder.js";
+import { spawnCaptureEncoder, type FrameTransform } from "./captureEncoder.js";
 import { fpsToNumber } from "@hyperframes/core";
 import type { FileServerHandle } from "../../fileServer.js";
 import type { ProducerLogger } from "../../../logger.js";
@@ -88,6 +88,7 @@ import type { DeliveryEncoderOptions } from "../deliveryEncoder.js";
 import { windowStartFrame } from "../frameWindow.js";
 
 export interface CaptureHdrStageInput {
+  frameTransform?: FrameTransform;
   job: RenderJob;
   cfg: EngineConfig;
   /** Immutable layered route selected by the sequencer. */
@@ -300,6 +301,7 @@ export async function runCaptureHdrStage(
       },
       abortSignal,
       { ffmpegStreamingTimeout: 3_600_000 },
+      input.frameTransform,
     );
     assertNotAborted();
 

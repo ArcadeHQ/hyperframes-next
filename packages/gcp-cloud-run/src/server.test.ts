@@ -25,6 +25,7 @@ import {
   PLAN_V2_INTEGRITY_UNRECOVERABLE,
   type AssembleResult,
   type ChunkResult,
+  type RenderChunkOptions,
   type PlanV2ArtifactPublisher,
   type PlanV2Manifest,
   publishPlanV2FromExecutionPlan,
@@ -218,11 +219,14 @@ describe("dispatch", () => {
       expect(existsSync(join(dirname(projectDir), "plan-v2"))).toBe(false);
       return manifest;
     };
+    const transformFrame = async ({ data }: { data: Buffer }) => data;
     const renderChunk = async (
       planDir: string,
       chunkIndex: number,
       outputBase: string,
+      options?: RenderChunkOptions,
     ): Promise<ChunkResult> => {
+      expect(options?.transformFrame).toBe(transformFrame);
       expect(existsSync(join(planDir, "audio.m4a"))).toBe(false);
       writeFileSync(outputBase, `chunk-${chunkIndex}`);
       return {
@@ -258,6 +262,7 @@ describe("dispatch", () => {
       return { framesEncoded: 30, fileSize: 9 };
     };
     const deps = depsWith(gcs, { planV2WithPublisher, renderChunk, assemble });
+    deps.transformFrame = transformFrame;
 
     const planned = await dispatch(
       {
