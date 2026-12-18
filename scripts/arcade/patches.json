@@ -1,0 +1,29 @@
+{
+  "upstream": "upstream/main",
+  "base": "main",
+  "integrationBranch": "arcade",
+  "patches": [
+    {
+      "branch": "patch/arcade-tooling",
+      "keepLocal": true
+    },
+    {
+      "branch": "patch/discover-host-window",
+      "keepLocal": true
+    },
+    {
+      "branch": "patch/discover-video-opacity",
+      "keepLocal": true
+    },
+    {
+      "branch": "patch/render-settle-pass",
+      "keepLocal": true
+    },
+    {
+      "branch": "patch/gcp-runtime-deps"
+    },
+    {
+      "branch": "patch/portrait-4x5-4k"
+    }
+  ]
+}
