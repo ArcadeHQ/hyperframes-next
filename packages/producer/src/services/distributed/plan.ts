@@ -203,6 +203,8 @@ export interface DistributedRenderConfig extends Pick<RenderRequestOptions, "pag
    * to the composition's orientation.
    */
   outputResolutionAspectAgnostic?: boolean;
+  /** Output pixels per composition pixel. Mutually exclusive with `outputResolution`. */
+  outputScale?: number;
 
   /**
    * Frames per chunk. When explicitly set, that value is used and
@@ -1317,6 +1319,7 @@ async function compilePlanComposition(
     videoFrameFormat: config.videoFrameFormat,
     outputResolution: config.outputResolution,
     outputResolutionAspectAgnostic: config.outputResolutionAspectAgnostic,
+    outputScale: config.outputScale,
     // HDR is banned in distributed mode. force-sdr keeps the
     // extract / encoder paths off the HDR branches entirely.
     hdrMode: config.hdrMode ?? "force-sdr",

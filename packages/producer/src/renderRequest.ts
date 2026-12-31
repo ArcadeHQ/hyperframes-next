@@ -1,5 +1,6 @@
 import {
   isExpectedOutputDimensions,
+  outputScaleProblem,
   type ExpectedOutputDimensions,
 } from "./services/render/outputDimensions.js";
 import {
@@ -79,6 +80,7 @@ export interface RenderRequestOptions {
   expectedOutputDimensions?: ExpectedOutputDimensions;
   outputResolution?: CanvasResolution;
   outputResolutionAspectAgnostic?: boolean;
+  outputScale?: number;
   engineConfig: EngineConfig;
   distributed?: DistributedRenderOptions;
 }
@@ -217,6 +219,10 @@ function assertRequestOptionScalars(options: Record<string, unknown>): void {
   }
   if (options.outputResolution !== undefined && !isCanvasResolution(options.outputResolution)) {
     throw new Error("Render request outputResolution is invalid");
+  }
+  if (options.outputScale !== undefined) {
+    const problem = outputScaleProblem(options.outputScale, options.outputResolution);
+    if (problem) throw new Error(`Render request outputScale ${problem}`);
   }
 }
 
@@ -383,6 +389,7 @@ export function distributedConfigFromRequest(
     videoFrameFormat: options.videoFrameFormat,
     outputResolution: options.outputResolution,
     outputResolutionAspectAgnostic: options.outputResolutionAspectAgnostic,
+    outputScale: options.outputScale,
     chunkSize: distributed.chunkSize,
     maxParallelChunks: distributed.maxParallelChunks,
     targetChunkFrames: distributed.targetChunkFrames,
@@ -447,6 +454,7 @@ export function renderRequestFromDistributedConfig(input: {
     ...optionalProperty("videoFrameFormat", config.videoFrameFormat),
     ...optionalProperty("outputResolution", config.outputResolution),
     ...optionalProperty("outputResolutionAspectAgnostic", config.outputResolutionAspectAgnostic),
+    ...optionalProperty("outputScale", config.outputScale),
     ...optionalProperty("hdrMode", config.hdrMode),
     ...optionalProperty("strictness", config.strictness),
     ...optionalProperty("entryFile", config.entryFile),

@@ -596,6 +596,11 @@ export interface RenderConfig {
    * alias (`1080p-portrait`). Explicit orientation presets stay strict.
    */
   outputResolutionAspectAgnostic?: boolean;
+  /**
+   * Render at this many output pixels per composition pixel, for a size no `outputResolution` preset
+   * names: 2 turns 1080×1350 into 2160×2700. Mutually exclusive with `outputResolution`.
+   */
+  outputScale?: number;
 }
 
 export interface RenderPerfSummary {

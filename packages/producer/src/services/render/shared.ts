@@ -52,6 +52,7 @@ import {
 import type { CompiledComposition } from "../htmlCompiler.js";
 import { defaultLogger, type ProducerLogger } from "../../logger.js";
 import { isPathInside } from "../../utils/paths.js";
+import { outputScaleProblem } from "./outputDimensions.js";
 import { placeExternalAsset } from "./placeExternalAsset.js";
 import type {
   ProgressCallback,
@@ -123,6 +124,36 @@ export function projectBrowserEndToCompositionTimeline(
   return browserEnd + (existingStart - browserStart);
 }
 
+/** Check a requested `outputScale` against the composition it scales, and return it. */
+function resolveOutputScale(
+  input: {
+    compositionWidth: number;
+    compositionHeight: number;
+    outputResolution: CanvasResolution | undefined;
+    hdrRequested: boolean;
+  },
+  scale: number,
+): number {
+  const problem = outputScaleProblem(scale, input.outputResolution);
+  if (problem) throw new Error(`outputScale ${problem}`);
+  if (input.hdrRequested && scale !== 1) {
+    throw new Error(
+      "outputScale cannot be combined with hdrMode='force-hdr': HDR rendering composites at composition dimensions.",
+    );
+  }
+  const { compositionWidth, compositionHeight } = input;
+  const sides = [compositionWidth * scale, compositionHeight * scale];
+  // 4:2:0 encoders need even sides. The tolerance absorbs a scale such as 4/3.
+  const fits = (side: number) => Math.abs(side / 2 - Math.round(side / 2)) < 1e-6;
+  if (scale !== 1 && !sides.every(fits)) {
+    throw new Error(
+      `outputScale ${scale} renders ${compositionWidth}×${compositionHeight} at ${sides.join("×")}: ` +
+        "both sides must be whole, even numbers of pixels.",
+    );
+  }
+  return scale;
+}
+
 /**
  * Translate the user-facing `--resolution` flag into a Chrome
  * `deviceScaleFactor`. The composition's intrinsic dimensions stay the
@@ -135,14 +166,17 @@ export function projectBrowserEndToCompositionTimeline(
  *   - HDR + outputResolution (HDR compositor processes raw pixel buffers
  *     at composition dimensions and would need parallel scaling).
  *   - Aspect-ratio mismatch (e.g. landscape composition → portrait-4k).
+ *   - An `outputScale` that {@link resolveOutputScale} refuses.
  */
 export function resolveDeviceScaleFactor(input: {
   compositionWidth: number;
   compositionHeight: number;
   outputResolution: CanvasResolution | undefined;
+  outputScale?: number;
   hdrRequested: boolean;
   alphaRequested: boolean;
 }): number {
+  if (input.outputScale !== undefined) return resolveOutputScale(input, input.outputScale);
   if (!input.outputResolution) return 1;
   // Single source of truth for the aspect/HDR/scale constraints, shared
   // with the CLI render pre-flight so both raise the identical, actionable
