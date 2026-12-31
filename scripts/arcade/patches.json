@@ -20,10 +20,7 @@
       "keepLocal": true
     },
     {
-      "branch": "patch/gcp-runtime-deps"
-    },
-    {
-      "branch": "patch/portrait-4x5-4k"
+      "branch": "patch/output-scale"
     }
   ]
 }
