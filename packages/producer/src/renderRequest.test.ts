@@ -229,6 +229,28 @@ describe("RenderRequest", () => {
     });
   });
 
+  it("carries an outputScale to both executions and back, and refuses it beside a preset", () => {
+    const options = {
+      fps: { num: 30, den: 1 },
+      quality: "high",
+      format: "mp4",
+      distributed: { width: 1080, height: 1350 },
+    } as const;
+    const paths = { projectDir: "/project", outputPath: "/output/video.mp4" };
+    const scaled = createRenderRequest({ ...paths, options: { ...options, outputScale: 2 } });
+    const config = distributedConfigFromRequest(scaled);
+
+    expect(renderConfigFromRequest(scaled).outputScale).toBe(2);
+    expect(config.outputScale).toBe(2);
+    expect(renderRequestFromDistributedConfig({ ...paths, config }).options.outputScale).toBe(2);
+    expect(() =>
+      createRenderRequest({
+        ...paths,
+        options: { ...options, outputResolution: "portrait-4k", outputScale: 2 },
+      }),
+    ).toThrow("outputScale is mutually exclusive with outputResolution");
+  });
+
   it("snapshots environment-derived engine options once at the boundary", () => {
     process.env.PRODUCER_FORCE_SCREENSHOT = "true";
     const value = createRenderRequest({

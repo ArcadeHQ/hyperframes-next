@@ -53,3 +53,21 @@ describe("validateDistributedRenderConfig pageMotionBlur", () => {
     }
   });
 });
+
+describe("validateDistributedRenderConfig outputScale", () => {
+  const mp4 = { ...base, format: "mp4" } as const;
+  it("accepts a positive scale", () => {
+    expect(() => validateDistributedRenderConfig({ ...mp4, outputScale: 2 })).not.toThrow();
+  });
+
+  it("refuses a scale that is not a positive number, and one beside outputResolution", () => {
+    for (const outputScale of [0, -2, Number.NaN, Infinity, "2" as unknown as number]) {
+      expect(() => validateDistributedRenderConfig({ ...mp4, outputScale })).toThrow(
+        "config.outputScale: must be a positive number",
+      );
+    }
+    expect(() =>
+      validateDistributedRenderConfig({ ...mp4, outputScale: 2, outputResolution: "landscape-4k" }),
+    ).toThrow("config.outputScale: is mutually exclusive with outputResolution");
+  });
+});
