@@ -419,6 +419,7 @@ export async function runCompileStage(input: CompileStageInput): Promise<Compile
     compositionWidth: width,
     compositionHeight: height,
     outputResolution: effectiveResolution,
+    outputScale: job.config.outputScale,
     hdrRequested: job.config.hdrMode === "force-hdr",
     alphaRequested: needsAlpha,
   });

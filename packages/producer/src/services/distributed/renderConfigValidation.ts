@@ -1,4 +1,4 @@
-import { isExpectedOutputDimensions } from "../render/outputDimensions.js";
+import { isExpectedOutputDimensions, outputScaleProblem } from "../render/outputDimensions.js";
 /**
  * Cloud-agnostic validation of a serializable `DistributedRenderConfig`.
  *
@@ -102,6 +102,11 @@ export function validateDistributedRenderConfig(
   }
   validateIntDimension("config.width", config.width);
   validateIntDimension("config.height", config.height);
+
+  if (config.outputScale !== undefined) {
+    const problem = outputScaleProblem(config.outputScale, config.outputResolution);
+    if (problem) throw new InvalidConfigError("config.outputScale", problem);
+  }
 
   if (config.pageMotionBlur !== undefined && config.pageMotionBlur !== "off") {
     throw new InvalidConfigError("config.pageMotionBlur", 'must be "off" when provided');

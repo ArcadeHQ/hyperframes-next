@@ -2958,6 +2958,36 @@ describe("resolveDeviceScaleFactor", () => {
     ).toBe(1);
   });
 
+  describe("with an outputScale", () => {
+    const portrait4x5 = {
+      ...defaults,
+      compositionWidth: 1080,
+      compositionHeight: 1350,
+      outputResolution: undefined,
+    } as const;
+
+    it("scales a composition no preset fits, by any factor that lands on even pixels", () => {
+      expect(resolveDeviceScaleFactor({ ...portrait4x5, outputScale: 2 })).toBe(2);
+      const fourThirds = { ...defaults, outputResolution: undefined, outputScale: 4 / 3 };
+      expect(resolveDeviceScaleFactor(fourThirds)).toBe(4 / 3);
+    });
+
+    it("leaves a composition at its own size at scale 1", () => {
+      const odd = { ...portrait4x5, compositionWidth: 1081, hdrRequested: true, outputScale: 1 };
+      expect(resolveDeviceScaleFactor(odd)).toBe(1);
+    });
+
+    it("refuses sides that are odd or fractional, a second size, HDR, and a scale that is no size", () => {
+      const scaled = (input: object) => () =>
+        resolveDeviceScaleFactor({ ...portrait4x5, outputScale: 2, ...input });
+      expect(scaled({ outputScale: 1.1 })).toThrow("whole, even numbers of pixels");
+      expect(scaled({ outputScale: 1.3 })).toThrow("whole, even numbers of pixels");
+      expect(scaled({ outputResolution: "portrait-4k" })).toThrow("mutually exclusive");
+      expect(scaled({ hdrRequested: true })).toThrow("hdrMode='force-hdr'");
+      expect(scaled({ outputScale: 0 })).toThrow("must be a positive number");
+    });
+  });
+
   it("rejects HDR + outputResolution with a clear message", () => {
     expect(() =>
       resolveDeviceScaleFactor({
